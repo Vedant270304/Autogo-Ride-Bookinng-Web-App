@@ -39,6 +39,14 @@ router.post('/end-ride',
     rideController.endRide
 )
 
+router.post('/payment',
+    authMiddleware.authUser,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    body('paymentMethod').isString().isIn(['cash', 'upi', 'card']).withMessage('Invalid payment method'),
+    body('amount').isNumeric().withMessage('Invalid amount'),
+    rideController.confirmPayment
+)
+
 // Test endpoint to check captain connectivity
 router.get('/test-captains',
     authMiddleware.authUser,

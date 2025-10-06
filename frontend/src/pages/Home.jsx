@@ -87,6 +87,7 @@ const HomeContent = () => {
     const [ fare, setFare ] = useState({})
     const [ vehicleType, setVehicleType ] = useState(null)
     const [ ride, setRide ] = useState(null)
+    const [gettingLocation, setGettingLocation] = useState(false)
     const [ isKeyboardOpen, setIsKeyboardOpen ] = useState(false)
     const [ focusedInput, setFocusedInput ] = useState(null)
 
@@ -96,9 +97,23 @@ const HomeContent = () => {
     const { socket } = useContext(SocketContext)
     const { user } = useContext(UserDataContext)
 
+    // Show loading if user data is not available yet
+    if (!user) {
+        return (
+            <div className='h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900'>
+                <div className='text-center'>
+                    <div className='w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4'></div>
+                    <p className='text-gray-600 dark:text-gray-400'>Loading user data...</p>
+                </div>
+            </div>
+        );
+    }
+
     useEffect(() => {
-        socket.emit("join", { userType: "user", userId: user._id })
-    }, [ user ])
+        if (user && user._id) {
+            socket.emit("join", { userType: "user", userId: user._id })
+        }
+    }, [ user, socket ])
 
     // Keyboard detection for mobile devices
     useEffect(() => {
@@ -226,11 +241,11 @@ const HomeContent = () => {
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem('token')}`
                 }
-
             })
-            setPickupSuggestions(response.data)
-        } catch {
-            // handle error
+            setPickupSuggestions(response.data || [])
+        } catch (error) {
+            console.error('Error fetching pickup suggestions:', error)
+            setPickupSuggestions([])
         }
     }
 
@@ -243,10 +258,58 @@ const HomeContent = () => {
                     Authorization: `Bearer ${localStorage.getItem('token')}`
                 }
             })
-            setDestinationSuggestions(response.data)
-        } catch {
-            // handle error
+            setDestinationSuggestions(response.data || [])
+        } catch (error) {
+            console.error('Error fetching destination suggestions:', error)
+            setDestinationSuggestions([])
         }
+    }
+
+    const getCurrentLocation = async () => {
+        setGettingLocation(true)
+        
+        if (!navigator.geolocation) {
+            alert('Geolocation is not supported by this browser.')
+            setGettingLocation(false)
+            return
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            async (position) => {
+                const { latitude, longitude } = position.coords
+                
+                try {
+                    const response = await axios.get(`${import.meta.env.VITE_BASE_URL}/maps/get-address`, {
+                        params: { lat: latitude, lng: longitude },
+                        headers: {
+                            Authorization: `Bearer ${localStorage.getItem('token')}`
+                        }
+                    })
+                    
+                    setPickup(response.data.formatted_address)
+                    setActiveField('pickup')
+                    setPanelOpen(true)
+                } catch (error) {
+                    console.error('Error getting address from coordinates:', error)
+                    // Fallback: use coordinates as address
+                    setPickup(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`)
+                    setActiveField('pickup')
+                    setPanelOpen(true)
+                }
+                
+                setGettingLocation(false)
+            },
+            (error) => {
+                console.error('Error getting location:', error)
+                alert('Unable to retrieve your location. Please check your browser settings.')
+                setGettingLocation(false)
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 300000 // 5 minutes
+            }
+        )
     }
 
     const submitHandler = (e) => {
@@ -361,17 +424,20 @@ const HomeContent = () => {
         setVehiclePanel(true)
         setPanelOpen(false)
 
-        const response = await axios.get(`${import.meta.env.VITE_BASE_URL}/rides/get-fare`, {
-            params: { pickup, destination },
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-        })
-
-
-        setFare(response.data)
-
-
+        try {
+            const response = await axios.get(`${import.meta.env.VITE_BASE_URL}/rides/get-fare`, {
+                params: { pickup, destination },
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                }
+            })
+            setFare(response.data)
+        } catch (error) {
+            console.error('Error fetching fare:', error)
+            setFare({})
+            setVehiclePanel(false)
+            alert('Unable to calculate fare. Please try again.')
+        }
     }
 
     async function createRide() {
@@ -495,10 +561,26 @@ const HomeContent = () => {
                                 }}
                                 value={pickup}
                                 onChange={handlePickupChange}
-                                className='input-field w-full pl-10'
+                                className='input-field w-full pl-10 pr-12'
                                 type="text"
                                 placeholder='Enter pickup location'
                             />
+                            <button
+                                type="button"
+                                onClick={getCurrentLocation}
+                                disabled={gettingLocation}
+                                className='absolute right-3 top-1/2 -translate-y-1/2 z-10 p-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 rounded-full transition-colors duration-200 disabled:cursor-not-allowed'
+                                title="Use current location"
+                            >
+                                {gettingLocation ? (
+                                    <div className='w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin'></div>
+                                ) : (
+                                    <svg className='w-4 h-4 text-white' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z' />
+                                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M15 11a3 3 0 11-6 0 3 3 0 016 0z' />
+                                    </svg>
+                                )}
+                            </button>
                         </div>
                         
                         <div className='relative'>

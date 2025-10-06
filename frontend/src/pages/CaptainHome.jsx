@@ -138,9 +138,9 @@ const CaptainHome = () => {
     }, [ confirmRidePopupPanel ])
 
     return (
-        <div className='h-screen flex flex-col'>
-            {/* Header */}
-            <div className='fixed top-0 left-0 right-0 z-20 bg-white bg-opacity-95 backdrop-blur-sm border-b border-gray-200'>
+        <div className='min-h-screen'>
+            {/* Header - Not fixed, part of normal flow */}
+            <div className='bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20'>
                 <div className='px-4 sm:px-6 py-4 flex items-center justify-between max-w-screen-xl mx-auto'>
                     <img className='w-24 sm:w-32' src={Logo} alt="Autogo captain logo" />
                     <Link to='/captain/logout' className='h-10 w-10 bg-red-500 hover:bg-red-600 text-white flex items-center justify-center rounded-full transition-colors duration-200 shadow-md'>
@@ -149,10 +149,10 @@ const CaptainHome = () => {
                 </div>
             </div>
 
-            {/* Main Content */}
-            <div className='flex-1 flex flex-col pt-20'>
-                {/* Map Section */}
-                <div className='flex-1 min-h-0'>
+            {/* Main Content - Now flows normally below header */}
+            <div className='flex flex-col' style={{ height: 'calc(100vh - 80px)' }}> {/* Subtract header height */}
+                {/* Map Section - Full height minus details section */}
+                <div className='flex-1 relative overflow-hidden'>
                     <CaptainMap />
                 </div>
 

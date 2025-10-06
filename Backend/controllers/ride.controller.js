@@ -172,3 +172,83 @@ module.exports.testCaptains = async (req, res) => {
         return res.status(500).json({ message: error.message });
     }
 }
+
+module.exports.confirmPayment = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { rideId, paymentMethod, amount } = req.body;
+
+    try {
+        // Find and update the ride with payment information
+        const ride = await rideModel.findByIdAndUpdate(
+            rideId,
+            {
+                paymentMethod: paymentMethod,
+                paymentStatus: 'completed',
+                paymentAmount: amount,
+                paymentDate: new Date()
+            },
+            { new: true }
+        ).populate('user').populate('captain');
+
+        if (!ride) {
+            return res.status(404).json({ message: 'Ride not found' });
+        }
+
+        // Check if user owns this ride
+        if (ride.user._id.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: 'Unauthorized to confirm payment for this ride' });
+        }
+
+        console.log(`Payment confirmed for ride ${rideId}: ${paymentMethod} - ₹${amount}`);
+
+        // Automatically end the ride after payment completion
+        console.log(`Automatically ending ride ${rideId} after payment completion`);
+        const completedRide = await rideModel.findByIdAndUpdate(
+            rideId,
+            {
+                status: 'completed',
+                endTime: new Date()
+            },
+            { new: true }
+        ).populate('user').populate('captain');
+
+        // Notify user that ride has ended
+        if (completedRide.user && completedRide.user.socketId) {
+            sendMessageToSocketId(completedRide.user.socketId, {
+                event: 'ride-ended',
+                data: completedRide
+            });
+        }
+
+        // Notify captain about payment completion and ride ending
+        if (ride.captain && ride.captain.socketId) {
+            sendMessageToSocketId(ride.captain.socketId, {
+                event: 'payment-completed-ride-ended',
+                data: {
+                    rideId: ride._id,
+                    paymentMethod: paymentMethod,
+                    amount: amount,
+                    userId: ride.user._id,
+                    ride: completedRide
+                }
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Payment confirmed successfully',
+            ride: ride,
+            payment: {
+                method: paymentMethod,
+                amount: amount,
+                status: 'completed'
+            }
+        });
+    } catch (err) {
+        console.error('Payment confirmation error:', err);
+        return res.status(500).json({ message: err.message });
+    }
+}

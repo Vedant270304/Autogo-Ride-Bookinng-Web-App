@@ -48,6 +48,31 @@ const rideSchema = new mongoose.Schema({
         type: String,
     },
 
+    // Additional payment fields
+    paymentMethod: {
+        type: String,
+        enum: ['cash', 'upi', 'card'],
+    },
+    paymentStatus: {
+        type: String,
+        enum: ['pending', 'completed', 'failed'],
+        default: 'pending'
+    },
+    paymentAmount: {
+        type: Number,
+    },
+    paymentDate: {
+        type: Date,
+    },
+
+    // Ride timing fields
+    startTime: {
+        type: Date,
+    },
+    endTime: {
+        type: Date,
+    },
+
     otp: {
         type: String,
         select: false,

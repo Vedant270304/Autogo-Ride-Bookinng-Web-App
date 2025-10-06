@@ -47,7 +47,7 @@ module.exports.getDistanceTime = async (origin, destination) => {
         throw new Error('Origin and destination are required');
     }
 
-    const apiKey = process.env.GOOGLE_MAPS_API;
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     
     // If no API key is provided, return mock distance/time for testing
     if (!apiKey || apiKey === 'your_google_maps_api_key_here') {
@@ -120,12 +120,54 @@ function getMockDistanceTime(origin, destination) {
     };
 }
 
+module.exports.getAddressFromCoordinates = async (lat, lng) => {
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    
+    // If no API key is provided, return mock address for testing
+    if (!apiKey || apiKey === 'your_google_maps_api_key_here') {
+        console.log('Warning: No valid Google Maps API key found, using mock address');
+        return {
+            address: 'Current Location, Test City, India',
+            formatted_address: 'Current Location, Test City, India'
+        };
+    }
+    
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}`;
+
+    try {
+        const response = await axios.get(url);
+        if (response.data.status === 'OK') {
+            const result = response.data.results[0];
+            return {
+                address: result.formatted_address,
+                formatted_address: result.formatted_address,
+                place_id: result.place_id,
+                types: result.types
+            };
+        } else {
+            console.log('Reverse Geocoding API error:', response.data.status);
+            // Fallback to mock address
+            return {
+                address: 'Current Location, Test City, India',
+                formatted_address: 'Current Location, Test City, India'
+            };
+        }
+    } catch (error) {
+        console.error('Error fetching address from coordinates:', error.message);
+        // Fallback to mock address
+        return {
+            address: 'Current Location, Test City, India',
+            formatted_address: 'Current Location, Test City, India'
+        };
+    }
+}
+
 module.exports.getAutoCompleteSuggestions = async (input) => {
     if (!input) {
         throw new Error('query is required');
     }
 
-    const apiKey = process.env.GOOGLE_MAPS_API;
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     
     // If no API key is provided, return mock suggestions for testing
     if (!apiKey || apiKey === 'your_google_maps_api_key_here') {
