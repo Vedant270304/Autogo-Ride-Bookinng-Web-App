@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { LoadScript, GoogleMap, Marker, DirectionsService, DirectionsRenderer } from '@react-google-maps/api'
 import FallbackMap from './FallbackMap'
 
@@ -25,6 +25,8 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
     const [mapInstance, setMapInstance] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [locationError, setLocationError] = useState(null);
+    const [hasUserLocation, setHasUserLocation] = useState(false);
+    const hasLocationRef = useRef(false); // Track if we've ever gotten location
 
     useEffect(() => {
         try {
@@ -48,19 +50,36 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
                             lng: longitude
                         };
                         setCurrentPosition(newPosition);
-                        setLocationError(null);
+                        setHasUserLocation(true); // Mark that we have user's real location
+                        hasLocationRef.current = true; // Mark that we've gotten location
+                        setLocationError(null); // Clear any previous errors
                         setIsLoading(false);
+                        // Immediately pan map if it's already loaded
+                        if (mapInstance) {
+                            mapInstance.panTo(newPosition);
+                            mapInstance.setZoom(15);
+                        }
                     },
                     (error) => {
-                        console.warn('Geolocation error:', error);
-                        setLocationError(`Geolocation error: ${error.message}`);
-                        setIsLoading(false);
-                        if (onError) onError(`Geolocation error: ${error.message}`);
+                        console.warn('Initial geolocation error:', error);
+                        // Don't show error immediately - watchPosition might still succeed
+                        // Only show error if watchPosition also fails
+                        const errorMessage = error.code === 1 ? 'Location permission denied' :
+                                           error.code === 2 ? 'Location unavailable' :
+                                           error.code === 3 ? 'Location request timeout' :
+                                           `Location error: ${error.message}`;
+                        // Set error but don't set isLoading to false yet - wait for watchPosition
+                        if (error.code === 1) {
+                            // Permission denied - this is fatal
+                            setLocationError(errorMessage);
+                            setIsLoading(false);
+                            if (onError) onError(errorMessage);
+                        }
                     },
                     {
-                        enableHighAccuracy: true,
-                        timeout: 10000,
-                        maximumAge: 300000
+                        enableHighAccuracy: false, // Use less accurate but faster GPS
+                        timeout: 30000, // Increase timeout to 30 seconds
+                        maximumAge: 60000 // Allow 1 minute old cache if fresh request times out
                     }
                 );
 
@@ -72,16 +91,32 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
                             lng: longitude
                         };
                         setCurrentPosition(newPosition);
-                        setLocationError(null);
+                        setHasUserLocation(true);
+                        hasLocationRef.current = true; // Mark that we've gotten location
+                        setLocationError(null); // Clear any previous errors
+                        setIsLoading(false); // Ensure loading is false when we get location
+                        // Pan map to updated location
+                        if (mapInstance) {
+                            mapInstance.panTo(newPosition);
+                        }
                     },
                     (error) => {
                         console.warn('Watch position error:', error);
-                        setLocationError(`Location tracking error: ${error.message}`);
+                        // Only show error if we haven't gotten a location yet
+                        if (!hasLocationRef.current) {
+                            const errorMessage = error.code === 1 ? 'Location permission denied' :
+                                               error.code === 2 ? 'Location unavailable' :
+                                               error.code === 3 ? 'Location request timeout' :
+                                               `Location tracking error: ${error.message}`;
+                            setLocationError(errorMessage);
+                            setIsLoading(false);
+                        }
+                        // If we already have location, just log but don't show error to user
                     },
                     {
-                        enableHighAccuracy: true,
-                        timeout: 15000,
-                        maximumAge: 300000
+                        enableHighAccuracy: false, // Use less accurate but faster GPS
+                        timeout: 30000, // Increase timeout
+                        maximumAge: 120000 // 2 minute cache max for watch
                     }
                 );
 
@@ -96,7 +131,7 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
             setIsLoading(false);
             if (onError) onError(`Initialization error: ${error.message}`);
         }
-    }, [onError]);
+    }, [onError, mapInstance]);
 
     // Calculate directions when pickup and destination are provided
     const calculateDirections = () => {
@@ -150,6 +185,15 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
         }
     };
 
+    // Auto-center map when location updates (only when we have a real user location)
+    useEffect(() => {
+        if (mapInstance && currentPosition && googleMapsLoaded && hasUserLocation) {
+            // Only pan if we have a real user location (not the default)
+            mapInstance.panTo(currentPosition);
+            mapInstance.setZoom(15);
+        }
+    }, [currentPosition, mapInstance, googleMapsLoaded, hasUserLocation]);
+
     // Refresh map
     const refreshMap = () => {
         setMapError(false);
@@ -165,7 +209,9 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
                         lat: latitude,
                         lng: longitude
                     };
-                    setCurrentPosition(newPosition);
+                        setCurrentPosition(newPosition);
+                    setHasUserLocation(true);
+                    hasLocationRef.current = true;
                     setLocationError(null);
                     setIsLoading(false);
                     
@@ -175,14 +221,18 @@ const LiveTracking = ({ pickup, destination, onError, onDistanceUpdate }) => {
                     }
                 },
                 (error) => {
-                    console.warn('Refresh geolocation error:', error);
-                    setLocationError(`Refresh error: ${error.message}`);
-                    setIsLoading(false);
-                },
+                            console.warn('Refresh geolocation error:', error);
+                        const errorMessage = error.code === 1 ? 'Location permission denied. Please enable location access in your browser settings.' :
+                                           error.code === 2 ? 'Location unavailable. Please check your GPS settings.' :
+                                           error.code === 3 ? 'Location request timeout. Please try again.' :
+                                           `Refresh error: ${error.message}`;
+                        setLocationError(errorMessage);
+                        setIsLoading(false);
+                    },
                 {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 0
+                    enableHighAccuracy: false,
+                    timeout: 30000,
+                    maximumAge: 60000
                 }
             );
         }

@@ -25,6 +25,11 @@ const FallbackMap = () => {
                     console.error('Geolocation error:', error);
                     setError(error.message);
                     setIsLoading(false);
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0 // Always get fresh location
                 }
             );
 
@@ -37,7 +42,12 @@ const FallbackMap = () => {
                         lng: longitude
                     });
                 },
-                (error) => console.error('Watch position error:', error)
+                (error) => console.error('Watch position error:', error),
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 60000 // 1 minute cache max for watch
+                }
             );
 
             return () => navigator.geolocation.clearWatch(watchId);
